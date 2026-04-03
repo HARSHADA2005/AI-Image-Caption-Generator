@@ -1,0 +1,949 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>AI Image Caption Generator</title>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+
+  <style>
+    /* ── CSS Variables ─────────────────────────────────────────────────────── */
+    :root {
+      --bg:         #0a0e1a;
+      --surface:    #111827;
+      --card:       #161e2e;
+      --border:     #1e2d45;
+      --cyan:       #00d4ff;
+      --teal:       #00b8a9;
+      --amber:      #f59e0b;
+      --green:      #10b981;
+      --red:        #ef4444;
+      --text:       #e2e8f0;
+      --muted:      #64748b;
+      --font-mono:  'Space Mono', monospace;
+      --font-sans:  'DM Sans', sans-serif;
+    }
+
+    /* ── Reset & Base ──────────────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── Grid background ───────────────────────────────────────────────────── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(0,212,255,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,212,255,0.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ── Layout ────────────────────────────────────────────────────────────── */
+    .container {
+      position: relative;
+      z-index: 1;
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 40px 20px 80px;
+    }
+
+    /* ── Header ────────────────────────────────────────────────────────────── */
+    header {
+      text-align: center;
+      margin-bottom: 48px;
+      animation: fadeDown 0.6s ease both;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(0,212,255,0.08);
+      border: 1px solid rgba(0,212,255,0.25);
+      color: var(--cyan);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 2px;
+      padding: 6px 14px;
+      border-radius: 20px;
+      margin-bottom: 20px;
+      text-transform: uppercase;
+    }
+
+    .badge::before {
+      content: '';
+      width: 6px; height: 6px;
+      background: var(--cyan);
+      border-radius: 50%;
+      animation: pulse 1.8s ease-in-out infinite;
+    }
+
+    h1 {
+      font-family: var(--font-mono);
+      font-size: clamp(26px, 5vw, 42px);
+      font-weight: 700;
+      line-height: 1.1;
+      margin-bottom: 12px;
+      background: linear-gradient(135deg, #fff 30%, var(--cyan));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 15px;
+      max-width: 480px;
+      margin: 0 auto;
+      line-height: 1.6;
+    }
+
+    /* ── Config panel ──────────────────────────────────────────────────────── */
+    .config-panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px 24px;
+      margin-bottom: 24px;
+      animation: fadeUp 0.6s 0.1s ease both;
+    }
+
+    .config-label {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 2px;
+      color: var(--cyan);
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+
+    .config-row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .config-input {
+      flex: 1;
+      min-width: 200px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      padding: 10px 14px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .config-input:focus { border-color: var(--cyan); }
+    .config-input::placeholder { color: var(--muted); }
+
+    .mode-toggle {
+      display: flex;
+      gap: 6px;
+    }
+
+    .mode-btn {
+      padding: 10px 16px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .mode-btn.active {
+      border-color: var(--cyan);
+      background: rgba(0,212,255,0.08);
+      color: var(--cyan);
+    }
+
+    /* ── Upload Zone ───────────────────────────────────────────────────────── */
+    .upload-zone {
+      border: 2px dashed var(--border);
+      border-radius: 16px;
+      padding: 60px 30px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      position: relative;
+      overflow: hidden;
+      animation: fadeUp 0.6s 0.2s ease both;
+    }
+
+    .upload-zone::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(ellipse at center, rgba(0,212,255,0.04), transparent 70%);
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+
+    .upload-zone:hover, .upload-zone.dragging {
+      border-color: var(--cyan);
+      transform: translateY(-2px);
+    }
+
+    .upload-zone:hover::before, .upload-zone.dragging::before { opacity: 1; }
+
+    .upload-icon {
+      font-size: 56px;
+      margin-bottom: 16px;
+      display: block;
+      filter: grayscale(0.3);
+      transition: transform 0.3s;
+    }
+
+    .upload-zone:hover .upload-icon { transform: translateY(-4px) scale(1.05); }
+
+    .upload-title {
+      font-size: 18px;
+      font-weight: 600;
+      margin-bottom: 8px;
+      color: var(--text);
+    }
+
+    .upload-sub {
+      color: var(--muted);
+      font-size: 13px;
+      margin-bottom: 20px;
+    }
+
+    .upload-formats {
+      display: inline-flex;
+      gap: 6px;
+    }
+
+    .fmt-tag {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      padding: 3px 8px;
+      border-radius: 4px;
+      letter-spacing: 1px;
+    }
+
+    #fileInput { display: none; }
+
+    /* ── Preview ───────────────────────────────────────────────────────────── */
+    .preview-section {
+      display: none;
+      gap: 24px;
+      animation: fadeUp 0.4s ease both;
+    }
+
+    .preview-section.visible { display: flex; flex-wrap: wrap; }
+
+    .preview-card {
+      flex: 0 0 280px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    .preview-card img {
+      width: 100%;
+      height: 220px;
+      object-fit: cover;
+      display: block;
+    }
+
+    .preview-meta {
+      padding: 14px 16px;
+      border-top: 1px solid var(--border);
+    }
+
+    .preview-filename {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .preview-size {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    /* ── Analyze Button ────────────────────────────────────────────────────── */
+    .btn-analyze {
+      flex: 1;
+      min-width: 200px;
+      background: linear-gradient(135deg, var(--cyan), var(--teal));
+      color: #000;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      border: none;
+      border-radius: 12px;
+      padding: 18px 32px;
+      cursor: pointer;
+      transition: all 0.3s;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .btn-analyze::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: rgba(255,255,255,0.12);
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+
+    .btn-analyze:hover::after { opacity: 1; }
+    .btn-analyze:hover { transform: translateY(-2px); box-shadow: 0 8px 30px rgba(0,212,255,0.35); }
+    .btn-analyze:active { transform: translateY(0); }
+    .btn-analyze:disabled { opacity: 0.4; cursor: not-allowed; transform: none; box-shadow: none; }
+
+    .btn-reset {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding: 18px 20px;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .btn-reset:hover { border-color: var(--red); color: var(--red); }
+
+    /* ── Loading ───────────────────────────────────────────────────────────── */
+    .loading-section {
+      display: none;
+      text-align: center;
+      padding: 48px 0;
+      animation: fadeUp 0.4s ease both;
+    }
+
+    .loading-section.visible { display: block; }
+
+    .spinner-ring {
+      width: 64px;
+      height: 64px;
+      border: 3px solid var(--border);
+      border-top-color: var(--cyan);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin: 0 auto 20px;
+    }
+
+    .loading-steps {
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 20px;
+    }
+
+    .step-pill {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 1px;
+      padding: 5px 12px;
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      transition: all 0.4s;
+    }
+
+    .step-pill.active {
+      border-color: var(--cyan);
+      color: var(--cyan);
+      background: rgba(0,212,255,0.08);
+    }
+
+    .step-pill.done {
+      border-color: var(--green);
+      color: var(--green);
+      background: rgba(16,185,129,0.08);
+    }
+
+    /* ── Results ───────────────────────────────────────────────────────────── */
+    .results-section {
+      display: none;
+      animation: fadeUp 0.5s ease both;
+    }
+
+    .results-section.visible { display: block; }
+
+    .caption-box {
+      background: linear-gradient(135deg, rgba(0,212,255,0.06), rgba(0,184,169,0.06));
+      border: 1px solid rgba(0,212,255,0.2);
+      border-radius: 12px;
+      padding: 24px;
+      margin-bottom: 24px;
+    }
+
+    .caption-label {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 2px;
+      color: var(--cyan);
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+
+    .caption-text {
+      font-size: 18px;
+      font-weight: 500;
+      line-height: 1.6;
+      color: var(--text);
+    }
+
+    .section-title {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 2px;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 14px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .labels-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      gap: 10px;
+      margin-bottom: 24px;
+    }
+
+    .label-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      position: relative;
+      overflow: hidden;
+      transition: border-color 0.2s;
+      animation: fadeUp 0.4s ease both;
+    }
+
+    .label-card:hover { border-color: rgba(0,212,255,0.3); }
+
+    .label-bar {
+      position: absolute;
+      bottom: 0; left: 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--cyan), var(--teal));
+      transition: width 1s ease;
+    }
+
+    .label-name {
+      font-weight: 600;
+      font-size: 14px;
+      margin-bottom: 4px;
+    }
+
+    .label-confidence {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .label-category {
+      font-size: 10px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    /* Confidence color coding */
+    .conf-high .label-bar { background: linear-gradient(90deg, var(--green), #34d399); }
+    .conf-high .label-confidence { color: var(--green); }
+    .conf-med .label-bar { background: linear-gradient(90deg, var(--amber), #fcd34d); }
+    .conf-med .label-confidence { color: var(--amber); }
+
+    /* ── OCR Text ───────────────────────────────────────────────────────────── */
+    .text-results {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 24px;
+    }
+
+    .text-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 14px;
+    }
+
+    .text-item:last-child { border-bottom: none; }
+
+    .text-conf {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    /* ── Stats row ──────────────────────────────────────────────────────────── */
+    .stats-row {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 24px;
+    }
+
+    .stat-box {
+      flex: 1;
+      min-width: 100px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      text-align: center;
+    }
+
+    .stat-num {
+      font-family: var(--font-mono);
+      font-size: 26px;
+      font-weight: 700;
+      color: var(--cyan);
+    }
+
+    .stat-label {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    /* ── Error ──────────────────────────────────────────────────────────────── */
+    .error-box {
+      display: none;
+      background: rgba(239,68,68,0.08);
+      border: 1px solid rgba(239,68,68,0.3);
+      border-radius: 12px;
+      padding: 20px 24px;
+      color: var(--red);
+      font-size: 14px;
+      animation: fadeUp 0.4s ease both;
+    }
+
+    .error-box.visible { display: block; }
+
+    /* ── Footer ─────────────────────────────────────────────────────────────── */
+    footer {
+      text-align: center;
+      margin-top: 60px;
+      color: var(--muted);
+      font-size: 12px;
+      font-family: var(--font-mono);
+    }
+
+    footer span { color: var(--cyan); }
+
+    /* ── Animations ──────────────────────────────────────────────────────────── */
+    @keyframes fadeDown  { from { opacity: 0; transform: translateY(-16px); } to { opacity: 1; transform: none; } }
+    @keyframes fadeUp    { from { opacity: 0; transform: translateY(16px);  } to { opacity: 1; transform: none; } }
+    @keyframes spin      { to { transform: rotate(360deg); } }
+    @keyframes pulse     { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+    /* ── Responsive ──────────────────────────────────────────────────────────── */
+    @media (max-width: 600px) {
+      .upload-zone { padding: 40px 20px; }
+      .labels-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+
+  <!-- ── Header ──────────────────────────────────────────────── -->
+  <header>
+    <div class="badge">AWS Rekognition · Serverless · AI</div>
+    <h1>AI Image Caption<br/>Generator</h1>
+    <p class="subtitle">Upload any image to detect objects, scenes, and text using AWS Rekognition in real time.</p>
+  </header>
+
+  <!-- ── API Config ───────────────────────────────────────────── -->
+  <div class="config-panel">
+    <div class="config-label">⚙ Configuration</div>
+    <div class="config-row">
+      <input
+        id="apiUrl"
+        class="config-input"
+        type="text"
+        placeholder="Paste your API Gateway URL here  →  https://xxxx.execute-api.region.amazonaws.com/prod/analyze"
+        value=""
+      />
+      <div class="mode-toggle">
+        <button class="mode-btn active" id="btnLive"  onclick="setMode('live')">LIVE</button>
+        <button class="mode-btn"        id="btnDemo"  onclick="setMode('demo')">DEMO</button>
+      </div>
+    </div>
+    <p style="font-size:12px;color:var(--muted);margin-top:10px;">
+      💡 No AWS setup yet? Switch to <strong style="color:var(--cyan)">DEMO</strong> mode to see a simulated response.
+    </p>
+  </div>
+
+  <!-- ── Upload Zone ──────────────────────────────────────────── -->
+  <div class="upload-zone" id="uploadZone" onclick="document.getElementById('fileInput').click()">
+    <span class="upload-icon">🖼️</span>
+    <div class="upload-title">Drop your image here</div>
+    <div class="upload-sub">or click to browse files</div>
+    <div class="upload-formats">
+      <span class="fmt-tag">JPG</span>
+      <span class="fmt-tag">PNG</span>
+      <span class="fmt-tag">WEBP</span>
+      <span class="fmt-tag">BMP</span>
+    </div>
+    <input type="file" id="fileInput" accept="image/*" onchange="handleFile(this.files[0])"/>
+  </div>
+
+  <!-- ── Preview + Actions ────────────────────────────────────── -->
+  <div class="preview-section" id="previewSection">
+    <div class="preview-card">
+      <img id="previewImg" src="" alt="Preview"/>
+      <div class="preview-meta">
+        <div class="preview-filename" id="previewName">-</div>
+        <div class="preview-size"    id="previewSize">-</div>
+      </div>
+    </div>
+    <div style="flex:1;display:flex;flex-direction:column;gap:10px;justify-content:flex-end;">
+      <p style="color:var(--muted);font-size:13px;line-height:1.7;">
+        Image loaded and ready.<br/>Click <strong style="color:var(--text)">Analyze</strong> to send it through the AWS pipeline.
+      </p>
+      <button class="btn-analyze" id="btnAnalyze" onclick="analyze()">
+        ▶ &nbsp; ANALYZE IMAGE
+      </button>
+      <button class="btn-reset" onclick="reset()">✕ &nbsp; Reset</button>
+    </div>
+  </div>
+
+  <!-- ── Loading ──────────────────────────────────────────────── -->
+  <div class="loading-section" id="loadingSection">
+    <div class="spinner-ring"></div>
+    <p style="color:var(--muted);font-size:14px;">Processing through AWS pipeline…</p>
+    <div class="loading-steps">
+      <div class="step-pill" id="step1">① Encoding</div>
+      <div class="step-pill" id="step2">② API Gateway</div>
+      <div class="step-pill" id="step3">③ Lambda</div>
+      <div class="step-pill" id="step4">④ S3 Upload</div>
+      <div class="step-pill" id="step5">⑤ Rekognition</div>
+    </div>
+  </div>
+
+  <!-- ── Error ────────────────────────────────────────────────── -->
+  <div class="error-box" id="errorBox"></div>
+
+  <!-- ── Results ──────────────────────────────────────────────── -->
+  <div class="results-section" id="resultsSection">
+
+    <div class="caption-box">
+      <div class="caption-label">Generated Caption</div>
+      <div class="caption-text" id="captionText"></div>
+    </div>
+
+    <div class="stats-row" id="statsRow"></div>
+
+    <div class="section-title">Detected Objects &amp; Scenes</div>
+    <div class="labels-grid" id="labelsGrid"></div>
+
+    <div id="textSection" style="display:none;">
+      <div class="section-title">Detected Text (OCR)</div>
+      <div class="text-results" id="textResults"></div>
+    </div>
+
+    <div style="text-align:center;margin-top:12px;">
+      <button class="btn-reset" onclick="reset()" style="padding:12px 28px;">
+        ↩ &nbsp; Analyze Another Image
+      </button>
+    </div>
+  </div>
+
+</div><!-- /container -->
+
+<footer>
+  Built with <span>AWS Rekognition · Lambda · S3 · API Gateway</span><br/>
+  <!-- Batch 03 — Ankita · Sanskruti · Reshma · Harshada -->
+</footer>
+
+<!-- ── JavaScript ──────────────────────────────────────────────────────────── -->
+<script>
+  /* ────────────────────────────────────────────────────────────
+     State
+  ──────────────────────────────────────────────────────────── */
+  let currentFile   = null;
+  let currentBase64 = null;
+  let appMode       = 'live'; // 'live' | 'demo'
+
+  /* ────────────────────────────────────────────────────────────
+     Mode toggle
+  ──────────────────────────────────────────────────────────── */
+  function setMode(mode) {
+    appMode = mode;
+    document.getElementById('btnLive').classList.toggle('active', mode === 'live');
+    document.getElementById('btnDemo').classList.toggle('active', mode === 'demo');
+  }
+
+  /* ────────────────────────────────────────────────────────────
+     Drag-and-drop events
+  ──────────────────────────────────────────────────────────── */
+  const zone = document.getElementById('uploadZone');
+
+  zone.addEventListener('dragover',  e => { e.preventDefault(); zone.classList.add('dragging'); });
+  zone.addEventListener('dragleave', ()  => zone.classList.remove('dragging'));
+  zone.addEventListener('drop', e => {
+    e.preventDefault();
+    zone.classList.remove('dragging');
+    const file = e.dataTransfer.files[0];
+    if (file && file.type.startsWith('image/')) handleFile(file);
+  });
+
+  /* ────────────────────────────────────────────────────────────
+     Handle selected file
+  ──────────────────────────────────────────────────────────── */
+  function handleFile(file) {
+    if (!file) return;
+    currentFile = file;
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      currentBase64 = e.target.result; // data URL with prefix
+
+      document.getElementById('previewImg').src   = currentBase64;
+      document.getElementById('previewName').textContent = file.name;
+      document.getElementById('previewSize').textContent = formatSize(file.size);
+
+      zone.style.display = 'none';
+      show('previewSection');
+      hide('resultsSection');
+      hide('errorBox');
+      hide('loadingSection');
+    };
+    reader.readAsDataURL(file);
+  }
+
+  /* ────────────────────────────────────────────────────────────
+     Analyze
+  ──────────────────────────────────────────────────────────── */
+  async function analyze() {
+    if (!currentBase64) return;
+
+    hide('previewSection');
+    hide('resultsSection');
+    hide('errorBox');
+    show('loadingSection');
+    animateSteps();
+
+    try {
+      let data;
+
+      if (appMode === 'demo') {
+        // Simulated response — no AWS needed
+        await sleep(2800);
+        data = getDemoResponse(currentFile.name);
+      } else {
+        const apiUrl = document.getElementById('apiUrl').value.trim();
+        if (!apiUrl) {
+          throw new Error('Please enter your API Gateway URL in the configuration panel, or switch to DEMO mode.');
+        }
+
+        const response = await fetch(apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            image:    currentBase64,
+            filename: currentFile.name
+          })
+        });
+
+        data = await response.json();
+
+        if (!response.ok || !data.success) {
+          throw new Error(data.error || `HTTP ${response.status}`);
+        }
+      }
+
+      renderResults(data);
+
+    } catch (err) {
+      hide('loadingSection');
+      show('previewSection');
+      const box = document.getElementById('errorBox');
+      box.innerHTML = `<strong>⚠ Error:</strong> ${err.message}`;
+      show('errorBox');
+    }
+  }
+
+  /* ────────────────────────────────────────────────────────────
+     Render results
+  ──────────────────────────────────────────────────────────── */
+  function renderResults(data) {
+    // Caption
+    document.getElementById('captionText').textContent = data.caption;
+
+    // Stats
+    const avgConf = data.labels.length
+      ? Math.round(data.labels.reduce((s, l) => s + l.confidence, 0) / data.labels.length)
+      : 0;
+
+    document.getElementById('statsRow').innerHTML = `
+      <div class="stat-box">
+        <div class="stat-num">${data.labels.length}</div>
+        <div class="stat-label">Labels Found</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-num">${avgConf}%</div>
+        <div class="stat-label">Avg Confidence</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-num">${data.texts ? data.texts.length : 0}</div>
+        <div class="stat-label">Text Lines (OCR)</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-num">&lt;2s</div>
+        <div class="stat-label">Processing Time</div>
+      </div>
+    `;
+
+    // Labels
+    const grid = document.getElementById('labelsGrid');
+    grid.innerHTML = '';
+    data.labels.forEach((label, i) => {
+      const confClass = label.confidence >= 90 ? 'conf-high' : label.confidence >= 75 ? 'conf-med' : '';
+      const card = document.createElement('div');
+      card.className = `label-card ${confClass}`;
+      card.style.animationDelay = `${i * 0.05}s`;
+      card.innerHTML = `
+        <div class="label-bar" style="width:0%" data-width="${label.confidence}%"></div>
+        <div class="label-name">${label.name}</div>
+        <div class="label-confidence">${label.confidence}% confidence</div>
+        ${label.categories?.length ? `<div class="label-category">${label.categories[0]}</div>` : ''}
+      `;
+      grid.appendChild(card);
+    });
+
+    // Animate confidence bars
+    setTimeout(() => {
+      document.querySelectorAll('.label-bar').forEach(bar => {
+        bar.style.width = bar.dataset.width;
+      });
+    }, 100);
+
+    // OCR text
+    if (data.texts && data.texts.length > 0) {
+      const textDiv = document.getElementById('textResults');
+      textDiv.innerHTML = data.texts.map(t => `
+        <div class="text-item">
+          <span>"${t.text}"</span>
+          <span class="text-conf">${t.confidence}%</span>
+        </div>
+      `).join('');
+      document.getElementById('textSection').style.display = 'block';
+    } else {
+      document.getElementById('textSection').style.display = 'none';
+    }
+
+    hide('loadingSection');
+    show('resultsSection');
+  }
+
+  /* ────────────────────────────────────────────────────────────
+     Step animation during loading
+  ──────────────────────────────────────────────────────────── */
+  async function animateSteps() {
+    const steps = ['step1','step2','step3','step4','step5'];
+    const delays = [0, 400, 700, 1000, 1600];
+
+    steps.forEach(id => {
+      const el = document.getElementById(id);
+      el.className = 'step-pill';
+    });
+
+    for (let i = 0; i < steps.length; i++) {
+      await sleep(delays[i]);
+      if (i > 0) document.getElementById(steps[i-1]).className = 'step-pill done';
+      document.getElementById(steps[i]).className = 'step-pill active';
+    }
+  }
+
+  /* ────────────────────────────────────────────────────────────
+     Demo response (no AWS needed)
+  ──────────────────────────────────────────────────────────── */
+  function getDemoResponse(filename) {
+    return {
+      success: true,
+      caption: 'An image containing Person, Outdoors, Nature, Tree, and Sky.',
+      labels: [
+        { name: 'Person',     confidence: 99.2, categories: ['People'] },
+        { name: 'Outdoors',   confidence: 97.8, categories: ['Nature'] },
+        { name: 'Nature',     confidence: 96.4, categories: ['Nature'] },
+        { name: 'Tree',       confidence: 94.1, categories: ['Plant'] },
+        { name: 'Sky',        confidence: 92.7, categories: ['Nature'] },
+        { name: 'Sunlight',   confidence: 88.3, categories: ['Nature'] },
+        { name: 'Green',      confidence: 85.6, categories: ['Colors'] },
+        { name: 'Landscape',  confidence: 82.1, categories: ['Nature'] },
+        { name: 'Forest',     confidence: 79.4, categories: ['Nature'] },
+        { name: 'Vegetation', confidence: 74.0, categories: ['Plant'] },
+        { name: 'Path',       confidence: 70.5, categories: ['Architecture'] },
+        { name: 'Sunbeam',    confidence: 67.2, categories: ['Nature'] },
+      ],
+      texts: [
+        { text: 'DEMO MODE', confidence: 99.0 }
+      ],
+      s3_key: `uploads/demo_${filename}`
+    };
+  }
+
+  /* ────────────────────────────────────────────────────────────
+     Reset
+  ──────────────────────────────────────────────────────────── */
+  function reset() {
+    currentFile   = null;
+    currentBase64 = null;
+    document.getElementById('fileInput').value = '';
+    zone.style.display = '';
+    hide('previewSection');
+    hide('resultsSection');
+    hide('errorBox');
+    hide('loadingSection');
+  }
+
+  /* ────────────────────────────────────────────────────────────
+     Utilities
+  ──────────────────────────────────────────────────────────── */
+  function show(id) { document.getElementById(id).classList.add('visible'); }
+  function hide(id) { document.getElementById(id).classList.remove('visible'); }
+  function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+  function formatSize(bytes) {
+    if (bytes < 1024)       return `${bytes} B`;
+    if (bytes < 1024*1024)  return `${(bytes/1024).toFixed(1)} KB`;
+    return `${(bytes/1024/1024).toFixed(1)} MB`;
+  }
+</script>
+</body>
+</html>
